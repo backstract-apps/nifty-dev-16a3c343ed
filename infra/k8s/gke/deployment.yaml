@@ -1,0 +1,116 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nifty-dev-16a3c343ed-bst-token
+  namespace: apps-release
+  labels:
+    app: nifty-dev-16a3c343ed
+    managed-by: backstract
+  annotations:
+    backstract.io/token-scope: "storage.*,cache.*"
+type: Opaque
+stringData:
+  token: "PLACEHOLDER_BST_TOKEN_REPLACE_AT_RUNTIME"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nifty-dev-16a3c343ed-depl
+  namespace: apps-release
+  labels:
+    app: nifty-dev-16a3c343ed
+    release: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nifty-dev-16a3c343ed
+      release: prometheus
+  template:
+    metadata:
+      labels:
+        app: nifty-dev-16a3c343ed
+        release: prometheus
+    spec:
+      runtimeClassName: gvisor
+      imagePullSecrets:
+        - name: aws-ecr-creds
+      serviceAccountName: alloy-service-account
+      volumes:
+        - name: alloy-config
+          configMap:
+            name: alloy-configmap-nifty-dev-16a3c343ed
+            items:
+              - key: alloy.river
+                path: config.alloy
+        - name: podinfo
+          downwardAPI:
+            items:
+              - path: "labels"
+                fieldRef:
+                  fieldPath: metadata.labels
+              - path: "annotations"
+                fieldRef:
+                  fieldPath: metadata.annotations
+      containers:
+        - name: nifty-dev-16a3c343ed
+          image: 216084506783.dkr.ecr.ap-south-1.amazonaws.com/backstract_apps:nifty-dev-16a3c343ed
+          imagePullPolicy: Always
+          env:
+            - name: BACKSTRACT_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: nifty-dev-16a3c343ed-bst-token
+                  key: token
+            - name: BACKSTRACT_PLATFORM_URL
+              value: "https://api-release.beemerbenzbentley.site/sigma"
+          envFrom:
+            - configMapRef:
+                name: env-configmap-coll-152a6348035f4d42a8900cbf3917abae-deployment-fa332a35-f70a-462c-a81c-afcb85ad2e39
+            - secretRef:
+                name: app-secrets-coll-152a6348035f4d42a8900cbf3917abae
+            - secretRef:
+                name: app-resources-secrets-coll-152a6348035f4d42a8900cbf3917abae
+                optional: true
+          ports:
+            - containerPort: 8080
+              name: http
+            - containerPort: 8080
+              name: metrics
+          resources:
+            requests:
+              memory: "250Mi"
+              cpu: "50m"
+            limits:
+              memory: "250Mi"
+              cpu: "1"
+        - name: alloy-sidecar
+          image: grafana/alloy:latest
+          args:
+            - "run"
+            - "/etc/alloy/config.alloy"
+            - "--server.http.listen-addr=0.0.0.0:12345"
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+              protocol: TCP
+            - name: otlp-http
+              containerPort: 4318
+              protocol: TCP
+            - name: alloy-http
+              containerPort: 12345
+              protocol: TCP
+          volumeMounts:
+            - name: alloy-config
+              mountPath: /etc/alloy
+            - name: podinfo
+              mountPath: /etc/podinfo
+              readOnly: true
+          resources:
+            requests:
+              memory: "50Mi"
+              cpu: "25m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"

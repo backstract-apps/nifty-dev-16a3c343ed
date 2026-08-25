@@ -1,0 +1,24 @@
+kind: HTTPScaledObject
+apiVersion: http.keda.sh/v1alpha1
+metadata:
+  name: nifty-dev-16a3c343ed-scaler
+  namespace: apps-release
+spec:
+  hosts:
+    - cc1fbde45ead-in-south-01.mayson.dev
+  pathPrefixes:
+    - /ap-northeast-1-backstractelb-50ff0b-coll-152a6348035f4d42a8900cbf3917abae/ # e.g. /infallible-naveen-... nifty-dev-16a3c343ed/
+  scaleTargetRef:
+    name: nifty-dev-16a3c343ed-depl
+    kind: Deployment
+    apiVersion: apps/v1
+    service: nifty-dev-16a3c343ed-srv # e.g. coll-8a2a...-srv
+    port: 80
+  replicas:
+    min: 0
+    max: 10
+  scaledownPeriod: 1800 #inseconds
+  scalingMetric:
+    requestRate:
+      targetValue: 100
+      window: 1m
